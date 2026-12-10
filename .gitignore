@@ -1,0 +1,10 @@
+# Salidas de compilación
+build/
+build*/
+twister-out*/
+
+# Archivos temporales
+*.swp
+*~
+.DS_Store
+Thumbs.db

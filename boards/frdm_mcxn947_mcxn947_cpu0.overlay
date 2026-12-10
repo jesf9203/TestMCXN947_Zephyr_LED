@@ -1,0 +1,7 @@
+/*
+ * Habilita SW3 (P0_6), que la tarjeta deja deshabilitado por defecto,
+ * para usarlo como alias sw1.
+ */
+&user_button_3 {
+	status = "okay";
+};
