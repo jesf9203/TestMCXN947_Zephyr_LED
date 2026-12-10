@@ -1,5 +1,7 @@
 # TestMCXN947_Zephyr_LED
 
+[![CI](https://github.com/jesf9203/TestMCXN947_Zephyr_LED/actions/workflows/ci.yml/badge.svg)](https://github.com/jesf9203/TestMCXN947_Zephyr_LED/actions/workflows/ci.yml)
+
 Ejemplo de Zephyr RTOS para la tarjeta **NXP FRDM-MCXN947** (core `cpu0`) con tres tareas
 que controlan el LED rojo de la tarjeta.
 
@@ -14,6 +16,7 @@ que controlan el LED rojo de la tarjeta.
 - La UART (LPUART4, VCOM de la MCU-Link) recibe por interrupción hacia una cola de mensajes;
   la tarea `uart_cmd` arma la línea y acepta `ON`/`OFF` sin distinguir mayúsculas.
 - El acceso al LED se protege con un mutex.
+- La lógica de comandos (`src/led_cmd.c`) no depende del hardware, así que se prueba con unit tests.
 
 ## Compilar
 
@@ -31,3 +34,39 @@ deshabilitado por defecto.
 ## Probar
 
 Abre el puerto serie de la MCU-Link a **115200 8N1**, escribe `ON` u `OFF` y presiona Enter.
+
+## Estructura
+
+```
+src/main.c             Tareas, ISRs, GPIO y UART (depende del hardware)
+src/led_cmd.[ch]       Parseo de ON/OFF y editor de línea (sin hardware, testeable)
+tests/led_cmd/         Unit tests con ztest
+boards/*.overlay       Habilita SW3
+.github/workflows/     CI con GitHub Actions
+```
+
+## Unit tests
+
+Los tests usan **ztest** y se ejecutan con **twister** en `native_sim` (Zephyr compilado como
+programa de Linux, sin la tarjeta). Requieren Linux o WSL:
+
+```sh
+west twister --testsuite-root tests --platform native_sim/native/64 --inline-logs
+```
+
+## CI (GitHub Actions)
+
+Cada push y pull request a `main` o `developer` ejecuta dos jobs:
+
+| Job          | Qué hace                                                        | Artefacto            |
+|--------------|-----------------------------------------------------------------|----------------------|
+| `unit-tests` | Corre los tests de `tests/` con twister en `native_sim/native/64` | `twister-results`    |
+| `build`      | Compila el firmware para `frdm_mcxn947/mcxn947/cpu0`            | `firmware-frdm_mcxn947` (`.elf`/`.bin`/`.hex`) |
+
+La revisión de Zephyr está fijada en `west.yml` para que el CI use la misma versión que el
+workspace local. Para actualizar Zephyr, cambia `revision` y corre `west update`.
+
+## Flujo de ramas
+
+- `developer`: rama de trabajo.
+- `main`: rama estable; los cambios llegan por pull request desde `developer` con el CI en verde.

@@ -18,8 +18,8 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/sys/printk.h>
-#include <ctype.h>
-#include <string.h>
+
+#include "led_cmd.h"
 
 #define LED_NODE     DT_ALIAS(led0)
 #define BTN_ON_NODE  DT_ALIAS(sw0)
@@ -32,7 +32,6 @@
 #define TASK_STACK_SIZE 1024
 #define TASK_PRIORITY   5
 #define DEBOUNCE_MS     30
-#define CMD_MAX_LEN     16
 
 /* UART de la consola (LPUART4, sale por el VCOM de la MCU-Link). */
 static const struct device *const uart_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
@@ -136,54 +135,51 @@ static void led_off_task(void *p1, void *p2, void *p3)
 	}
 }
 
-static void process_command(char *cmd)
+static void process_command(const char *line)
 {
-	/* Mayúsculas para aceptar "on", "On", "ON", etc. */
-	for (char *p = cmd; *p != '\0'; p++) {
-		*p = (char)toupper((unsigned char)*p);
-	}
-
-	if (strcmp(cmd, "ON") == 0) {
-		led_set(1);
+	switch (led_cmd_execute(line, led_set)) {
+	case LED_CMD_ON:
 		printk("[uart_cmd] LED encendido\n");
-	} else if (strcmp(cmd, "OFF") == 0) {
-		led_set(0);
+		break;
+	case LED_CMD_OFF:
 		printk("[uart_cmd] LED apagado\n");
-	} else if (cmd[0] != '\0') {
-		printk("[uart_cmd] Comando desconocido: \"%s\" (usa ON u OFF)\n", cmd);
+		break;
+	case LED_CMD_UNKNOWN:
+		printk("[uart_cmd] Comando desconocido: \"%s\" (usa ON u OFF)\n", line);
+		break;
+	case LED_CMD_NONE:
+	default:
+		break;
 	}
 }
 
 static void uart_cmd_task(void *p1, void *p2, void *p3)
 {
-	char line[CMD_MAX_LEN];
-	size_t len = 0;
+	struct line_editor ed;
 	uint8_t c;
 
+	line_editor_init(&ed);
 	printk("Escribe ON u OFF y presiona Enter\n> ");
 
 	while (true) {
 		k_msgq_get(&uart_rx_msgq, &c, K_FOREVER);
 
-		if (c == '\r' || c == '\n') {
-			if (len == 0) {
-				continue; /* ignora el '\n' de un "\r\n" */
-			}
+		switch (line_editor_feed(&ed, (char)c)) {
+		case LINE_EVENT_ECHO:
+			printk("%c", c);
+			break;
+		case LINE_EVENT_ERASE:
+			printk("\b \b");
+			break;
+		case LINE_EVENT_READY:
 			printk("\n");
-			line[len] = '\0';
-			process_command(line);
-			len = 0;
+			process_command(ed.buf);
+			line_editor_init(&ed);
 			printk("> ");
-		} else if (c == '\b' || c == 0x7F) { /* backspace */
-			if (len > 0) {
-				len--;
-				printk("\b \b");
-			}
-		} else if (isprint(c)) {
-			if (len < CMD_MAX_LEN - 1) {
-				line[len++] = (char)c;
-				printk("%c", c); /* eco */
-			}
+			break;
+		case LINE_EVENT_NONE:
+		default:
+			break;
 		}
 	}
 }
