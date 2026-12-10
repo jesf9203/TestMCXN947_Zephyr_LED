@@ -1,0 +1,184 @@
+name: CI
+
+on:
+  push:
+    branches: [main, developer]
+  pull_request:
+    branches: [main, developer]
+  workflow_dispatch:
+
+# En PRs cancela ejecuciones anteriores si llega un push nuevo.
+# En main/developer nunca cancela (podría interrumpir un release): se encolan.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit tests (ztest en native_sim)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: app
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Setup Zephyr (west + SDK)
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: app
+          toolchains: arm-zephyr-eabi
+
+      - name: Run unit tests
+        run: |
+          west twister \
+            --testsuite-root app/tests \
+            --platform native_sim/native/64 \
+            --outdir twister-out \
+            --inline-logs \
+            --verbose
+
+      - name: Test summary
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          p = pathlib.Path("twister-out/twister.json")
+          if not p.exists():
+              print("## Unit tests\n\nNo se generó twister.json")
+              raise SystemExit
+          data = json.loads(p.read_text())
+          print("## Unit tests (native_sim)\n")
+          print("| Caso | Resultado |\n|---|---|")
+          for suite in data.get("testsuites", []):
+              for tc in suite.get("testcases", []):
+                  icon = {"passed": "✅", "failed": "❌", "error": "❌"}.get(tc["status"], "⚪")
+                  print(f"| `{tc['identifier']}` | {icon} {tc['status']} |")
+          EOF
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: twister-results
+          path: |
+            twister-out/twister.xml
+            twister-out/twister.json
+            twister-out/twister_report.xml
+          if-no-files-found: ignore
+
+  build:
+    name: Build firmware (frdm_mcxn947/mcxn947/cpu0)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: app
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Setup Zephyr (west + SDK)
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: app
+          toolchains: arm-zephyr-eabi
+
+      - name: Build
+        run: west build -b frdm_mcxn947/mcxn947/cpu0 -d build app
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-frdm_mcxn947
+          path: |
+            build/zephyr/zephyr.elf
+            build/zephyr/zephyr.bin
+            build/zephyr/zephyr.hex
+            build/zephyr/zephyr.map
+          if-no-files-found: error
+
+  release:
+    name: Release (semantic-release)
+    needs: [unit-tests, build]
+    # Solo tras un push (merge) a main o developer, nunca en PRs.
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'developer')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write       # crear tags y GitHub Releases
+      issues: write         # comentar en issues resueltos por el release
+      pull-requests: write  # comentar en los PRs incluidos en el release
+    steps:
+      - name: Checkout (historial completo para calcular la versión)
+        uses: actions/checkout@v7
+        with:
+          path: app
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Setup Zephyr (west + SDK)
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: app
+          toolchains: arm-zephyr-eabi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install semantic-release
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      - name: Run semantic-release
+        working-directory: app
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release
+
+      # Tras un release estable, main tiene un merge commit (y el tag) que developer no
+      # tiene. Hay que llevarlo a developer con un PR main -> developer (merge commit)
+      # para que las próximas pre-releases partan de la última versión estable.
+      # El PR lo abre una persona (no el bot) para que corran los checks del PR.
+      - name: Back-merge reminder (main -> developer)
+        if: github.ref_name == 'main'
+        working-directory: app
+        run: |
+          git fetch origin developer
+          if [ -z "$(git rev-list origin/developer..HEAD)" ]; then
+            echo "developer ya contiene main; no hace falta sincronizar."
+            exit 0
+          fi
+          TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo 'el último release')"
+          URL="${{ github.server_url }}/${{ github.repository }}/compare/developer...main?expand=1&title=chore%3A+sincroniza+main+en+developer"
+          echo "::notice title=Sincroniza main en developer::Abre un PR main -> developer y mérgealo con 'Create a merge commit': $URL"
+          {
+            echo "## Siguiente paso: sincronizar main en developer"
+            echo
+            echo "Se publicó **$TAG** en \`main\`. Para que las próximas pre-releases (\`-dev.N\`) partan de esta versión:"
+            echo
+            echo "1. [Abrir PR main → developer]($URL)"
+            echo "2. Mergearlo con **Create a merge commit** (no squash)."
+            echo
+            echo '```sh'
+            echo 'gh pr create --base developer --head main --title "chore: sincroniza main en developer"'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

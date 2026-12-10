@@ -7,7 +7,8 @@ manifest:
   projects:
     - name: zephyr
       remote: zephyrproject-rtos
-      revision: main
+      # Fijado al mismo commit que el workspace local (D:\MCU\zephyr) para builds reproducibles.
+      revision: db08068f2e68a7ac579ddde33b63f3636cabdc09
       import:
         name-allowlist:
           - cmsis
