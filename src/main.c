@@ -19,6 +19,8 @@
 #include <zephyr/drivers/uart.h>
 #include <zephyr/sys/printk.h>
 
+#include <zephyr/app_version.h>
+
 #include "led_cmd.h"
 
 #define LED_NODE     DT_ALIAS(led0)
@@ -235,6 +237,7 @@ int main(void)
 	}
 	uart_irq_rx_enable(uart_dev);
 
+	printk("TestMCXN947_Zephyr_LED v%s\n", APP_VERSION_STRING);
 	printk("Listo: SW2 enciende, SW3 apaga el LED rojo\n");
 
 	k_thread_create(&uart_cmd_thread, uart_cmd_stack, K_THREAD_STACK_SIZEOF(uart_cmd_stack),
