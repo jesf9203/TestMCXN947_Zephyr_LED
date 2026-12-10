@@ -68,5 +68,23 @@ workspace local. Para actualizar Zephyr, cambia `revision` y corre `west update`
 
 ## Flujo de ramas
 
-- `developer`: rama de trabajo.
-- `main`: rama estable; los cambios llegan por pull request desde `developer` con el CI en verde.
+```
+feature/<nombre> ──PR──► developer ──PR──► main
+                    (CI)              (CI)
+```
+
+- `main`: versión estable (releases). Protegida.
+- `developer`: integración; siempre debe compilar y pasar los tests. Protegida.
+- `feature/<nombre>` / `fix/<nombre>`: ramas de trabajo, se crean desde `developer`.
+
+`main` y `developer` no aceptan push directo: los cambios entran solo por pull request, con los
+checks `Unit tests (ztest en native_sim)` y `Build firmware (frdm_mcxn947/mcxn947/cpu0)` en verde
+y la rama al día con su destino.
+
+```sh
+git switch developer && git pull
+git switch -c feature/mi-cambio
+# ... cambios y commits ...
+git push -u origin feature/mi-cambio
+gh pr create --base developer
+```
