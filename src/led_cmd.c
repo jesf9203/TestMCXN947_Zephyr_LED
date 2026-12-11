@@ -61,10 +61,12 @@ static bool word_equals(const char *start, size_t len, const char *word)
 	return true;
 }
 
-enum led_cmd led_cmd_parse(const char *line)
+struct led_cmd led_cmd_parse(const char *line)
 {
+	struct led_cmd cmd = {.type = LED_CMD_NONE, .color = LED_COLOR_RED};
+
 	if (line == NULL) {
-		return LED_CMD_NONE;
+		return cmd;
 	}
 
 	const char *start = line;
@@ -80,27 +82,47 @@ enum led_cmd led_cmd_parse(const char *line)
 	}
 
 	if (len == 0) {
-		return LED_CMD_NONE;
-	}
-	if (word_equals(start, len, "ON")) {
-		return LED_CMD_ON;
-	}
-	if (word_equals(start, len, "OFF")) {
-		return LED_CMD_OFF;
-	}
-	return LED_CMD_UNKNOWN;
-}
-
-enum led_cmd led_cmd_execute(const char *line, led_set_fn set_led)
-{
-	enum led_cmd cmd = led_cmd_parse(line);
-
-	if (set_led != NULL) {
-		if (cmd == LED_CMD_ON) {
-			set_led(1);
-		} else if (cmd == LED_CMD_OFF) {
-			set_led(0);
-		}
+		cmd.type = LED_CMD_NONE;
+	} else if (word_equals(start, len, "ON")) {
+		cmd.type = LED_CMD_ON;
+	} else if (word_equals(start, len, "OFF")) {
+		cmd.type = LED_CMD_OFF;
+	} else if (word_equals(start, len, "COLOR")) {
+		cmd.type = LED_CMD_NEXT_COLOR;
+	} else if (word_equals(start, len, "AYUDA") || word_equals(start, len, "HELP") ||
+		   word_equals(start, len, "?")) {
+		cmd.type = LED_CMD_HELP;
+	} else if (led_color_from_name(start, len, &cmd.color)) {
+		cmd.type = LED_CMD_COLOR;
+	} else {
+		cmd.type = LED_CMD_UNKNOWN;
 	}
 	return cmd;
+}
+
+bool led_cmd_apply(const struct led_cmd *cmd, struct rgb_led *led)
+{
+	if (cmd == NULL || led == NULL) {
+		return false;
+	}
+
+	switch (cmd->type) {
+	case LED_CMD_ON:
+		rgb_led_set_on(led, true);
+		return true;
+	case LED_CMD_OFF:
+		rgb_led_set_on(led, false);
+		return true;
+	case LED_CMD_COLOR:
+		rgb_led_set_color(led, cmd->color);
+		return true;
+	case LED_CMD_NEXT_COLOR:
+		rgb_led_next_color(led);
+		return true;
+	case LED_CMD_NONE:
+	case LED_CMD_HELP:
+	case LED_CMD_UNKNOWN:
+	default:
+		return false;
+	}
 }

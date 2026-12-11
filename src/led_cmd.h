@@ -2,8 +2,8 @@
  * Lógica de comandos del LED, independiente del hardware.
  *
  * Este módulo no usa GPIO ni UART: recibe caracteres y devuelve eventos,
- * y aplica los comandos a través de un callback. Así se puede probar con
- * ztest en native_sim sin la tarjeta.
+ * interpreta líneas de comando y las aplica sobre el estado lógico del LED
+ * (struct rgb_led). Así se puede probar con ztest en native_sim sin la tarjeta.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,6 +13,8 @@
 
 #include <stddef.h>
 
+#include "rgb_led.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,12 +22,21 @@ extern "C" {
 /** Longitud máxima de una línea de comando (incluye el '\0'). */
 #define LINE_EDITOR_MAX_LEN 16
 
-/** Comandos reconocidos. */
-enum led_cmd {
-	LED_CMD_NONE,    /**< Línea vacía o solo espacios. */
-	LED_CMD_ON,      /**< "ON" (sin distinguir mayúsculas). */
-	LED_CMD_OFF,     /**< "OFF" (sin distinguir mayúsculas). */
-	LED_CMD_UNKNOWN, /**< Cualquier otro texto. */
+/** Tipos de comando reconocidos (sin distinguir mayúsculas). */
+enum led_cmd_type {
+	LED_CMD_NONE,       /**< Línea vacía o solo espacios. */
+	LED_CMD_ON,         /**< "ON". */
+	LED_CMD_OFF,        /**< "OFF". */
+	LED_CMD_COLOR,      /**< Nombre de color: "rojo", "blue", ... */
+	LED_CMD_NEXT_COLOR, /**< "COLOR": siguiente color (igual que el touch pad). */
+	LED_CMD_HELP,       /**< "AYUDA" / "HELP" / "?". */
+	LED_CMD_UNKNOWN,    /**< Cualquier otro texto. */
+};
+
+/** Comando interpretado. @c color solo es válido con LED_CMD_COLOR. */
+struct led_cmd {
+	enum led_cmd_type type;
+	enum led_color color;
 };
 
 /** Resultado de alimentar un carácter al editor de línea. */
@@ -42,9 +53,6 @@ struct line_editor {
 	size_t len;
 };
 
-/** Función que enciende (1) o apaga (0) el LED. */
-typedef void (*led_set_fn)(int value);
-
 void line_editor_init(struct line_editor *ed);
 
 /**
@@ -56,14 +64,18 @@ void line_editor_init(struct line_editor *ed);
 enum line_event line_editor_feed(struct line_editor *ed, char c);
 
 /** Interpreta una línea (ignora espacios al inicio y al final). */
-enum led_cmd led_cmd_parse(const char *line);
+struct led_cmd led_cmd_parse(const char *line);
 
 /**
- * Interpreta la línea y, si es ON u OFF, llama a @p set_led.
+ * Aplica un comando sobre el estado del LED.
  *
- * @return El comando reconocido.
+ * ON/OFF cambian encendido/apagado; COLOR y NEXT_COLOR cambian el color sin
+ * encender ni apagar. NONE, HELP y UNKNOWN no modifican el estado.
+ *
+ * @return true si el estado del LED cambió de forma que hay que actualizar
+ *         las salidas.
  */
-enum led_cmd led_cmd_execute(const char *line, led_set_fn set_led);
+bool led_cmd_apply(const struct led_cmd *cmd, struct rgb_led *led);
 
 #ifdef __cplusplus
 }
