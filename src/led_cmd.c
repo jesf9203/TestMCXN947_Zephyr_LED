@@ -92,6 +92,8 @@ struct led_cmd led_cmd_parse(const char *line)
 	} else if (word_equals(start, len, "AYUDA") || word_equals(start, len, "HELP") ||
 		   word_equals(start, len, "?")) {
 		cmd.type = LED_CMD_HELP;
+	} else if (word_equals(start, len, "TOUCH")) {
+		cmd.type = LED_CMD_TOUCH_INFO;
 	} else if (led_color_from_name(start, len, &cmd.color)) {
 		cmd.type = LED_CMD_COLOR;
 	} else {
@@ -121,6 +123,7 @@ bool led_cmd_apply(const struct led_cmd *cmd, struct rgb_led *led)
 		return true;
 	case LED_CMD_NONE:
 	case LED_CMD_HELP:
+	case LED_CMD_TOUCH_INFO:
 	case LED_CMD_UNKNOWN:
 	default:
 		return false;

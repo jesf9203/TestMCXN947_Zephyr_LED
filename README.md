@@ -24,6 +24,7 @@ Cambiar de color no enciende ni apaga el LED: si está apagado, el color se ver�
 | `rojo`, `verde`, `azul`, `amarillo`, `cian`, `magenta`, `blanco` | Cambia a ese color |
 | `red`, `green`, `blue`, `yellow`, `cyan`, `white` | Igual, en inglés             |
 | `COLOR`                         | Siguiente color (igual que el touch pad)       |
+| `TOUCH`                         | Diagnóstico del touch pad (contador del TSI, toques detectados) |
 | `AYUDA` / `HELP` / `?`          | Lista los comandos                             |
 
 No distingue mayúsculas e ignora espacios al inicio y al final.
@@ -35,6 +36,12 @@ No distingue mayúsculas e ignora espacios al inicio y al final.
 - El touch pad usa el driver **TSI** del subsistema *input* de Zephyr (umbral de toque 60,
   liberación 30, escaneo cada 50 ms, definidos en el devicetree de la tarjeta). Su callback
   libera un semáforo para la tarea `touch`.
+- `src/tsi_clock.c` selecciona el reloj funcional del TSI (`clk_in` de 24 MHz, divisor 1, como el
+  ejemplo `tsi_v6/self_cap` del MCUXpresso SDK). El driver de Zephyr en MCXN solo abre el gate
+  del reloj y no elige la fuente; sin ella el TSI no escanea.
+- El log del driver (`CONFIG_INPUT_LOG_LEVEL_DBG`) imprime al arrancar el valor calibrado del pad
+  (`Channel 3 baseline: N`) y cada toque/liberación con su `delta`. Si el pad no responde, compara
+  con el comando `TOUCH` cuánto baja el contador al tocar y ajusta `touch-threshold` en el overlay.
 - La UART (LPUART4, VCOM de la MCU-Link) recibe por interrupción hacia una cola de mensajes;
   la tarea `uart_cmd` arma la línea y la interpreta.
 - El estado del LED (encendido + color) se protege con un mutex.

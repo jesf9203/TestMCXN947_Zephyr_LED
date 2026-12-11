@@ -187,6 +187,13 @@ ZTEST(led_cmd_parse, test_next_color_and_help)
 	zassert_equal(led_cmd_parse("?").type, LED_CMD_HELP);
 }
 
+ZTEST(led_cmd_parse, test_touch_info)
+{
+	zassert_equal(led_cmd_parse("touch").type, LED_CMD_TOUCH_INFO);
+	zassert_equal(led_cmd_parse(" TOUCH ").type, LED_CMD_TOUCH_INFO);
+	zassert_equal(led_cmd_parse("touchpad").type, LED_CMD_UNKNOWN);
+}
+
 ZTEST(led_cmd_parse, test_empty_lines)
 {
 	zassert_equal(led_cmd_parse("").type, LED_CMD_NONE);
@@ -253,7 +260,7 @@ ZTEST(led_cmd_apply, test_next_color_same_as_touch)
 ZTEST(led_cmd_apply, test_non_led_commands_do_not_change_state)
 {
 	struct rgb_led led;
-	const char *lines[] = {"", "ayuda", "algo"};
+	const char *lines[] = {"", "ayuda", "touch", "algo"};
 
 	rgb_led_init(&led);
 	rgb_led_set_on(&led, true);

@@ -8,4 +8,5 @@ target_sources(app PRIVATE
   src/main.c
   src/led_cmd.c
   src/rgb_led.c
+  src/tsi_clock.c
 )

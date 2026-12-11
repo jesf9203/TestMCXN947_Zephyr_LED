@@ -30,6 +30,7 @@ enum led_cmd_type {
 	LED_CMD_COLOR,      /**< Nombre de color: "rojo", "blue", ... */
 	LED_CMD_NEXT_COLOR, /**< "COLOR": siguiente color (igual que el touch pad). */
 	LED_CMD_HELP,       /**< "AYUDA" / "HELP" / "?". */
+	LED_CMD_TOUCH_INFO, /**< "TOUCH": diagnóstico del touch pad (contador del TSI). */
 	LED_CMD_UNKNOWN,    /**< Cualquier otro texto. */
 };
 

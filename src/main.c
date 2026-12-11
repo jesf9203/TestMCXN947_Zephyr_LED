@@ -27,6 +27,8 @@
 
 #include <zephyr/app_version.h>
 
+#include <fsl_tsi_v6.h>
+
 #include "led_cmd.h"
 #include "rgb_led.h"
 
@@ -49,6 +51,8 @@
 
 /* Código de input que reporta el touch pad (INPUT_BTN_3 en esta tarjeta). */
 #define TOUCH_INPUT_CODE DT_PROP_BY_IDX(TOUCH_NODE, input_codes, 0)
+/* Registros del TSI, solo para el comando de diagnóstico TOUCH. */
+#define TOUCH_TSI_BASE ((TSI_Type *)DT_REG_ADDR(TOUCH_NODE))
 
 #define TASK_STACK_SIZE 1024
 #define TASK_PRIORITY   5
@@ -71,6 +75,9 @@ K_SEM_DEFINE(sem_on, 0, 1);
 K_SEM_DEFINE(sem_off, 0, 1);
 K_SEM_DEFINE(sem_touch, 0, 1);
 K_MUTEX_DEFINE(led_mutex);
+
+/* Toques detectados por el driver TSI desde el arranque (diagnóstico). */
+static atomic_t touch_count;
 
 /* Estado lógico del LED; solo se toca con led_mutex tomado. */
 static struct rgb_led led_state;
@@ -107,6 +114,7 @@ static void touch_input_cb(struct input_event *evt, void *user_data)
 
 	/* value == 1: toque detectado (0 sería la liberación). */
 	if (evt->type == INPUT_EV_KEY && evt->code == TOUCH_INPUT_CODE && evt->value == 1) {
+		atomic_inc(&touch_count);
 		k_sem_give(&sem_touch);
 	}
 }
@@ -231,7 +239,22 @@ static void print_help(void)
 	       "  <color>        rojo, verde, azul, amarillo, cian, magenta, blanco\n"
 	       "                 (también en inglés: red, green, blue, ...)\n"
 	       "  COLOR          siguiente color (igual que el touch pad)\n"
+	       "  TOUCH          diagnóstico del touch pad (contador del TSI)\n"
 	       "  AYUDA          muestra esta ayuda\n");
+}
+
+/*
+ * Diagnóstico del touch pad. El driver solo escanea el canal del pad, así que
+ * el registro de datos del TSI contiene su última lectura. El contador BAJA al
+ * tocar; el driver detecta un toque cuando baja más de touch-threshold
+ * respecto al valor calibrado al arrancar (ver el log "baseline" del boot).
+ */
+static void print_touch_info(void)
+{
+	printk("[uart_cmd] TSI: contador=%u  umbral=%d  toques=%ld  TSICLKSEL=%u\n",
+	       TSI_GetCounter(TOUCH_TSI_BASE), DT_PROP(TOUCH_NODE, touch_threshold),
+	       (long)atomic_get(&touch_count), (unsigned int)SYSCON->TSICLKSEL);
+	printk("           Repite TOUCH sin tocar y tocando el pad para comparar.\n");
 }
 
 static void process_command(const char *line)
@@ -252,6 +275,9 @@ static void process_command(const char *line)
 		break;
 	case LED_CMD_HELP:
 		print_help();
+		break;
+	case LED_CMD_TOUCH_INFO:
+		print_touch_info();
 		break;
 	case LED_CMD_UNKNOWN:
 		printk("[uart_cmd] Comando desconocido: \"%s\" (escribe AYUDA)\n", line);
