@@ -11,4 +11,5 @@ target_include_directories(app PRIVATE ${APP_SRC})
 target_sources(app PRIVATE
   src/test_led_cmd.c
   ${APP_SRC}/led_cmd.c
+  ${APP_SRC}/rgb_led.c
 )

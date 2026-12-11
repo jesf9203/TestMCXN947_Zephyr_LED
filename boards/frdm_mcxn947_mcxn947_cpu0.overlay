@@ -1,7 +1,14 @@
 /*
- * Habilita SW3 (P0_6), que la tarjeta deja deshabilitado por defecto,
- * para usarlo como alias sw1.
+ * SW3 (P0_6) y el LED azul (P1_2) vienen deshabilitados en la tarjeta.
+ * Se habilitan para usar SW3 como alias sw1 y el LED RGB completo
+ * (led0 = rojo, led1 = verde, led2 = azul).
+ *
+ * Nota: P1_2 también es el pin D6 del header Arduino.
  */
 &user_button_3 {
+	status = "okay";
+};
+
+&blue_led {
 	status = "okay";
 };
